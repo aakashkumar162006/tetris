@@ -1,11 +1,12 @@
 import pygame, random
 
+ROWS, COLS = 20, 10
 class Board:
     def __init__(self):
-        self.board = [[[0, 0] for _ in range(10)] for _ in range(10)]
+        self.board = [[[0, 0] for _ in range(COLS)] for _ in range(ROWS)]
 
     def is_within_bounds(self, r, c):
-        if r < 0 or c < 0 or r > 9 or c > 9:
+        if r < 0 or c < 0 or r >= ROWS or c >= COLS:
             return False
         return True
 
@@ -27,36 +28,36 @@ class Board:
             raise IndexError
 
     def display_board(self):
-        for i in range(10):
-            for j in range(10):
+        for i in range(ROWS):
+            for j in range(COLS):
                 print(self.board[i][j][0], end = ' ')
             print()
 
     def draw(self, screen):
-        for i in range(10):
-            for j in range(10):
+        for i in range(ROWS):
+            for j in range(COLS):
                 if self.board[i][j][0] == 1:
-                    x = 50 + j * 60
-                    y = 50 + i * 70
-                    rect = pygame.Rect(x, y, 60, 70)
+                    x = 50 + j * CELL_SIZE
+                    y = 50 + i * CELL_SIZE
+                    rect = pygame.Rect(x, y, CELL_SIZE, CELL_SIZE)
 
                     pygame.draw.rect(screen, self.board[i][j][1], rect)
                     pygame.draw.rect(screen, 'black', rect, 1)
 
     def line_clear(self):
         remove = set()
-        for i in range(10):
+        for i in range(ROWS):
             if all(j[0] == 1 for j in self.board[i]):
                 remove.add(i)
 
         new_board = []
-        for i in range(10):
+        for i in range(ROWS):
             if i in remove:
                 continue
             new_board.append(self.board[i])
 
         for i in range(len(remove)):
-            new_board.insert(0, [[0, 0] for _ in range(10)])
+            new_board.insert(0, [[0, 0] for _ in range(ROWS)])
 
         self.board = new_board
         lines_cleared = len(remove)
@@ -100,7 +101,7 @@ class Tetrimino:
     }
 
     def __init__(self, shape, row, column):
-        if row < 0 or column < 0 or row > 9 or column > 9:
+        if row < 0 or column < 0 or row > ROWS or column > COLS:
             raise IndexError
         else:
             self.shape = [row.copy() for row in self.tetriminoes[shape]]
@@ -172,6 +173,16 @@ class Tetrimino:
         self.column += del_col
 
         verdict = self.can_place(board)
+        self.row, self.column = og_row, og_col
+        
+        return verdict
+
+    def move(self, board, del_row, del_col):
+        og_row, og_col = self.row, self.column
+        self.row += del_row
+        self.column += del_col
+
+        verdict = self.can_place(board)
         if verdict:
             return True
 
@@ -211,7 +222,7 @@ class Tetrimino:
             return False
 
     def hard_drop(self, board):
-        while self.try_move(board, 1, 0):
+        while self.move(board, 1, 0):
             pass
 
         return self.lock_piece(board)
@@ -226,30 +237,54 @@ class Tetrimino:
         for i in range(len(self.shape)):
             for j in range(len(self.shape[0])):
                 if self.shape[i][j]:
-                    x = 50 + (self.column + j) * 60
-                    y = 50 + (self.row + i) * 70
+                    x = 50 + (self.column + j) * CELL_SIZE
+                    y = 50 + (self.row + i) * CELL_SIZE
 
-                    rect = pygame.Rect(x, y, 60, 70)
+                    rect = pygame.Rect(x, y, CELL_SIZE, CELL_SIZE)
                     pygame.draw.rect(screen, self.color, rect)
-                    pygame.draw.rect(screen, 'black', rect, 1)
+                    pygame.draw.rect(screen, 'black', rect, 3)
 
     def draw_preview(self, screen):
         rows = len(self.shape)
         cols = len(self.shape[0])
 
-        offset_x = 750 + (350 - cols * 60) // 2
-        offset_y = 350 + (350 - rows * 70) // 2
+        offset_x = 750 + (350 - cols * CELL_SIZE) // 2
+        offset_y = 350 + (350 - rows * CELL_SIZE) // 2
 
         for i in range(rows):
             for j in range(cols):
                 if self.shape[i][j]:
-                    x = offset_x + j * 60
-                    y = offset_y + i * 70
+                    x = offset_x + j * CELL_SIZE
+                    y = offset_y + i * CELL_SIZE
 
-                    rect = pygame.Rect(x, y, 60, 70)
+                    rect = pygame.Rect(x, y, CELL_SIZE, CELL_SIZE)
                     pygame.draw.rect(screen, self.color, rect)
                     pygame.draw.rect(screen, 'black', rect, 1)
 
+    def draw_ghost_preview(self, board, screen):
+        row = 1
+        while self.try_move(board, row, 0):
+            row += 1
+
+        # overlap = 0
+        # if row - len(self.shape) - 1 <= len(self.shape):
+        #     overlap = -(row - len(self.shape) - 1)
+
+        # print(self.shape[overlap:])
+
+        for i in range(len(self.shape)):
+            for j in range(len(self.shape[0])):
+                if self.shape[i][j]:
+                    x = 50 + (self.column + j) * CELL_SIZE
+                    y = 50 + (self.row + row - 1 + i) * CELL_SIZE
+
+                    rect = pygame.Rect(x, y, CELL_SIZE, CELL_SIZE)
+                    pygame.draw.rect(screen, self.color, rect, 2)
+
+def generate_bag():
+    pieces = list(Tetrimino.tetriminoes.keys())
+    random.shuffle(pieces)
+    return pieces
 
 # b = Board()
 # L = Tetrimino("L", 1, 1)
@@ -263,12 +298,15 @@ class Tetrimino:
 
 # Initial Setup
 pygame.init()
-screen = pygame.display.set_mode((1200, 800))
-width = 1200
-height = 800 # Screen size
+
+# Board
+SCREEN_WIDTH = 1200
+SCREEN_HEIGHT = 1000 
+CELL_SIZE = 45
+screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 clock = pygame.time.Clock() # Framerate instance
 running = True # Game status
-rect = pygame.Rect(50, 50, 600, 700)
+rect = pygame.Rect(50, 50, CELL_SIZE * 10, CELL_SIZE * 20)
 gravity_interval = 1.0
 pygame.display.set_caption("Tetris")
 
@@ -300,13 +338,25 @@ b = Board()
 score = 0
 dt = 0
 game_state = "playing"
+piece_queue = generate_bag()
+
+while len(piece_queue) < 5:
+    piece_queue.extend(generate_bag())
+
 while running:
     if game_state == "playing":    
-        tetrimino_val = next_tetrimino_val
-        next_tetrimino_val = random.choice(["L", "I", "S", "Z", "O", "T", "J"])
-        preview = Tetrimino(next_tetrimino_val, 0, 0)
+        tetrimino_val = piece_queue.pop(0)
 
-        new_tetrimino = Tetrimino(tetrimino_val, 0, 0)
+        if len(piece_queue) < 5:
+            piece_queue.extend(generate_bag())
+
+        preview = Tetrimino(piece_queue[0], 0, 0)
+
+        spawn_col = len(Tetrimino.tetriminoes[tetrimino_val][0])
+        new_tetrimino = Tetrimino(
+            tetrimino_val, 0, (10 - spawn_col) // 2
+        )
+
         if not new_tetrimino.can_place(b):
             print("GAME OVER: Spawn position occupied")
             b.display_board()
@@ -320,19 +370,18 @@ while running:
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
                         running = False
-                        
 
                     if event.type == pygame.KEYDOWN:
                         if event.key == pygame.K_s:
-                            if not new_tetrimino.try_move(b, 1, 0):
+                            if not new_tetrimino.move(b, 1, 0):
                                 score += new_tetrimino.lock_piece(b)
                                 piece_status = False
 
                         elif event.key == pygame.K_a:
-                            new_tetrimino.try_move(b, 0, -1)
+                            new_tetrimino.move(b, 0, -1)
 
                         elif event.key == pygame.K_d:
-                            new_tetrimino.try_move(b, 0, 1)
+                            new_tetrimino.move(b, 0, 1)
 
                         elif event.key == pygame.K_w:
                             new_tetrimino.try_rotate(b)
@@ -345,15 +394,15 @@ while running:
 
                 pygame.draw.rect(screen, 'white', rect)
                 # Columns
-                for i in range(11):
-                    pygame.draw.line(screen, 'black', (50 + i * 60, 50), (50 + i * 60, 750), 1)
+                for i in range(COLS + 1):
+                    pygame.draw.line(screen, 'black', (50 + i * CELL_SIZE, 50), (50 + i * CELL_SIZE, CELL_SIZE * 20 + 50), 1)
 
                 # Rows
-                for i in range(11):
-                    pygame.draw.line(screen, 'black', (50, 50 + i * 70), (650, 50 + i * 70), 1)
+                for i in range(ROWS + 1):
+                    pygame.draw.line(screen, 'black', (50, 50 + i * CELL_SIZE), (CELL_SIZE * 10 + 50, 50 + i * CELL_SIZE), 1)
 
                 if dt > gravity_interval:
-                    if not new_tetrimino.try_move(b, 1, 0):
+                    if not new_tetrimino.move(b, 1, 0):
                         score += new_tetrimino.lock_piece(b)
                         piece_status = False
                     dt -= gravity_interval            
@@ -366,6 +415,7 @@ while running:
                 new_tetrimino.draw(screen)
                 pygame.draw.rect(screen, 'black', preview_rect)
                 preview.draw_preview(screen)
+                new_tetrimino.draw_ghost_preview(b, screen)
                 screen.blit(preview_text, preview_text_rect)
                 pygame.display.flip()
                 dt += clock.tick(60) / 1000
